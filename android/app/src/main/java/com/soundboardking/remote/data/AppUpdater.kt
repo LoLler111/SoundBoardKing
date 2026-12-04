@@ -12,31 +12,33 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** A GitHub release newer than this app, with the APK attached to it. */
-data class AppRelease(val version: String, val apkUrl: String, val apkSize: Long, val notes: String)
+data class AppRelease(val version: String, val apkUrl: String, val notes: String)
 
 /**
  * Finds the latest release of the public repository and downloads its APK. The repository is the
  * same one the Windows app updates from, and both carry the same version number.
+ *
+ * [releaseFolder] is GitHub's `releases/latest/download/` link, not the REST API: the API allows 60 requests an hour
+ * per IP address without a token (shared by every device behind the same router), these file links have no such limit.
+ * The version comes from the Velopack feed (`releases.win.json`) the Windows app reads too; the release workflow adds
+ * the APK before the release stops being a draft, so the latest release always has one.
+ * A folder holding the output of publish.ps1 (artifacts\releases), served over HTTP, works the same way.
  */
 class AppUpdater(
-    private val latestReleaseUrl: String = LATEST_RELEASE_URL,
+    releaseFolder: String = LATEST_RELEASE_FOLDER,
     private val client: OkHttpClient = updateClient,
 ) {
-    /** The latest release when it is newer than [currentVersion] and has an APK; otherwise null. */
+    private val folder = releaseFolder.trimEnd('/') + "/"
+
+    /** The latest release when it is newer than [currentVersion]; otherwise null. */
     suspend fun findUpdate(currentVersion: String): AppRelease? = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(latestReleaseUrl)
-            .header("Accept", "application/vnd.github+json")
-            .build()
-        client.newCall(request).execute().use { response ->
+        client.newCall(Request.Builder().url(folder + FEED).build()).execute().use { response ->
             // 404: no release published yet.
             if (response.code == 404) return@withContext null
             if (!response.isSuccessful) throw IOException("GitHub ha risposto ${response.code}.")
-            val release = json.decodeFromString(GithubRelease.serializer(), response.body!!.string())
-            val version = release.tagName.removePrefix("v")
-            val apk = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-            if (release.draft || release.prerelease || apk == null || !isNewer(version, currentVersion)) null
-            else AppRelease(version, apk.downloadUrl, apk.size, release.body.orEmpty())
+            val latest = latestFull(response.body!!.string())
+            if (latest == null || !isNewer(latest.version, currentVersion)) null
+            else AppRelease(latest.version, folder + APK, latest.notes.orEmpty())
         }
     }
 
@@ -49,7 +51,7 @@ class AppUpdater(
         client.newCall(Request.Builder().url(release.apkUrl).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Download non riuscito (${response.code}).")
             val body = response.body!!
-            val total = body.contentLength().takeIf { it > 0 } ?: release.apkSize
+            val total = body.contentLength()
             body.byteStream().use { input ->
                 partial.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -69,28 +71,32 @@ class AppUpdater(
     }
 
     @Serializable
-    private data class GithubRelease(
-        @SerialName("tag_name") val tagName: String,
-        val draft: Boolean = false,
-        val prerelease: Boolean = false,
-        val body: String? = null,
-        val assets: List<GithubAsset> = emptyList(),
-    )
+    private data class Feed(@SerialName("Assets") val assets: List<FeedAsset> = emptyList())
 
     @Serializable
-    private data class GithubAsset(
-        val name: String,
-        val size: Long = 0,
-        @SerialName("browser_download_url") val downloadUrl: String,
+    private data class FeedAsset(
+        @SerialName("Version") val version: String,
+        @SerialName("Type") val type: String = "",
+        // Present when vpk pack gets --releaseNotes.
+        @SerialName("NotesMarkdown") val notes: String? = null,
     )
 
     companion object {
         const val REPOSITORY = "LoLler111/SoundBoardKing"
-        const val LATEST_RELEASE_URL = "https://api.github.com/repos/$REPOSITORY/releases/latest"
+        const val LATEST_RELEASE_FOLDER = "https://github.com/$REPOSITORY/releases/latest/download/"
+        const val FEED = "releases.win.json"
+        const val APK = "SoundBoardKing-android.apk"
 
         private val json = Json { ignoreUnknownKeys = true }
 
-        // Release downloads redirect to GitHub's file host; okhttp follows redirects by default.
+        /** Highest version of a full package in a Velopack feed (`releases.win.json`); null when it has none. */
+        private fun latestFull(text: String): FeedAsset? =
+            json.decodeFromString(Feed.serializer(), text).assets
+                .filter { it.type.equals("Full", ignoreCase = true) }
+                .reduceOrNull { best, a -> if (isNewer(a.version, best.version)) a else best }
+
+        // Downloads (latest/download/..., then the release's file) redirect to GitHub's file host; okhttp follows
+        // redirects by default.
         private val updateClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)

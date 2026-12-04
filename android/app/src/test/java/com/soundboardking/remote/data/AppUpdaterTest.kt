@@ -24,7 +24,7 @@ class AppUpdaterTest {
     @Before
     fun start() {
         server.start()
-        updater = AppUpdater(server.url("/releases/latest").toString())
+        updater = AppUpdater(server.url("/releases/latest/download").toString())
     }
 
     @After
@@ -32,37 +32,44 @@ class AppUpdaterTest {
         server.shutdown()
     }
 
-    private fun release(tag: String, apk: String? = "SoundBoardKing-android.apk", prerelease: Boolean = false): String {
-        val assets = listOfNotNull(
-            """{"name":"SoundBoardKing-win-Setup.exe","size":10,"browser_download_url":"${server.url("/setup.exe")}"}""",
-            apk?.let { """{"name":"$it","size":5,"browser_download_url":"${server.url("/app.apk")}"}""" },
-        )
-        return """{"tag_name":"$tag","draft":false,"prerelease":$prerelease,"body":"Novità","assets":[${assets.joinToString()}],"extra":1}"""
+    // Same shape as the releases.win.json that vpk writes (fields read here plus unknown ones).
+    private fun feed(version: String, notes: String? = null, deltaVersion: String = version): String {
+        val notesField = notes?.let { ""","NotesMarkdown":"$it"""" }.orEmpty()
+        return """{"Assets":[
+            {"PackageId":"SoundBoardKing","Version":"$version","Type":"Full","FileName":"SoundBoardKing-$version-full.nupkg","Size":10$notesField},
+            {"PackageId":"SoundBoardKing","Version":"$deltaVersion","Type":"Delta","FileName":"SoundBoardKing-$deltaVersion-delta.nupkg","Size":1}
+        ]}"""
     }
 
     @Test
-    fun newerReleaseWithApkIsOffered() = runBlocking {
-        server.enqueue(MockResponse().setBody(release("v0.3.0")))
+    fun newerReleaseIsOffered() = runBlocking {
+        server.enqueue(MockResponse().setBody(feed("0.3.0", notes = "Novità")))
         val update = updater.findUpdate("0.2.0")!!
         assertEquals("0.3.0", update.version)
-        assertEquals(server.url("/app.apk").toString(), update.apkUrl)
+        assertEquals(server.url("/releases/latest/download/SoundBoardKing-android.apk").toString(), update.apkUrl)
         assertEquals("Novità", update.notes)
-        assertEquals("application/vnd.github+json", server.takeRequest().getHeader("Accept"))
+        assertEquals("/releases/latest/download/releases.win.json", server.takeRequest().path)
     }
 
     @Test
-    fun sameOlderOrApklessReleasesAreIgnored() = runBlocking {
-        server.enqueue(MockResponse().setBody(release("v0.2.0")))
-        server.enqueue(MockResponse().setBody(release("v0.1.9")))
-        server.enqueue(MockResponse().setBody(release("v0.3.0", apk = null)))
-        server.enqueue(MockResponse().setBody(release("v0.3.0", prerelease = true)))
+    fun notesAreOptional() = runBlocking {
+        server.enqueue(MockResponse().setBody(feed("0.3.0")))
+        assertEquals("", updater.findUpdate("0.2.0")!!.notes)
+    }
+
+    @Test
+    fun sameOlderOrMissingReleasesAreIgnored() = runBlocking {
+        server.enqueue(MockResponse().setBody(feed("0.2.0")))
+        server.enqueue(MockResponse().setBody(feed("0.1.9")))
+        // A delta alone is not a release that can be installed.
+        server.enqueue(MockResponse().setBody(feed("0.1.9", deltaVersion = "0.3.0")))
         server.enqueue(MockResponse().setResponseCode(404))
-        repeat(5) { assertNull(updater.findUpdate("0.2.0")) }
+        repeat(4) { assertNull(updater.findUpdate("0.2.0")) }
     }
 
     @Test
     fun downloadWritesTheApk() = runBlocking {
-        server.enqueue(MockResponse().setBody(release("v0.3.0")))
+        server.enqueue(MockResponse().setBody(feed("0.3.0")))
         server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(5) { it.toByte() })))
         val update = updater.findUpdate("0.2.0")!!
         var last = 0f

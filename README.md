@@ -54,7 +54,8 @@ Per pubblicare a mano senza Actions: `powershell -File publish.ps1 -DownloadPrev
   - Disinstallando l'app da *Impostazioni di Windows → App*, il modulo viene tolto da tutti i microfoni (con richiesta di amministratore).
   - Il profilo di un'app installata con `Setup.exe` non può stare accanto all'eseguibile, perché quella cartella viene sostituita a ogni aggiornamento: resta in `%APPDATA%\SoundBoardKing` o dove lo sposti. Nello zip Portable "accanto all'eseguibile" vuol dire accanto al `SoundBoardKing.exe` che apri, che resta al suo posto.
   - Prova senza pubblicare: imposta `SOUNDBOARDKING_UPDATE_SOURCE` con la cartella `artifacts\releases` di una versione più nuova e avvia una copia installata.
-- *Android*: alla prima apertura l'app legge l'ultima release; se è più nuova propone *Aggiorna*, scarica l'APK e apre l'installazione di Android. La prima volta Android chiede di consentire a SoundBoardKing di installare app. Prova senza pubblicare: compila con `-PupdateUrl=http://…/latest.json`, cioè un file nel formato dell'API GitHub `releases/latest`.
+- *Android*: alla prima apertura l'app legge l'ultima release; se è più nuova propone *Aggiorna*, scarica l'APK e apre l'installazione di Android. La prima volta Android chiede di consentire a SoundBoardKing di installare app. Prova senza pubblicare: compila con `-PupdateUrl=http://…/` e servi lì la cartella `artifacts\releases` (per esempio `python -m http.server`).
+- Tutte e due leggono i file dell'ultima release (`releases/latest/download/releases.win.json`, il feed di Velopack), mai l'API di GitHub (`api.github.com`): senza token quella permette 60 richieste l'ora per indirizzo IP, in comune fra tutti i dispositivi della stessa rete.
 
 **Chiave di firma Android**
 Un APK si installa sopra quello vecchio solo se è firmato con la stessa chiave, quindi ogni release usa la stessa: perderla vuol dire disinstallare l'app dai telefoni. La chiave non sta nel repository.
