@@ -13,6 +13,10 @@ Come controllano:
   lo usa solo se la versione installata è quella precedente (letta dal feed pubblico `releases.atom`,
   `Core/Updates/ReleaseFeed`); altrimenti scarica il pacchetto completo.
 
+Pubblicazione: tag `vX.Y.Z` oppure, dalle sessioni cloud (dove il push dei tag non passa), avvio a mano su main con
+`gh api -X POST repos/LoLler111/SoundBoardKing/actions/workflows/release.yml/dispatches -f ref=main`: il workflow
+prende la versione da `version.txt` e crea il tag su quel commit.
+
 Regole per ogni release:
 1. Tag `vX.Y.Z` uguale a `version.txt` (il workflow lo controlla). Niente altri formati di tag: `releases.atom` e il
    confronto delle versioni leggono `vX.Y.Z`.
