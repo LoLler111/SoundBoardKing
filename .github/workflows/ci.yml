@@ -1,4 +1,4 @@
-# Every push to main runs the same tests as a release and keeps the downloads (Gradle, NuGet,
+# Every push to main builds the Windows app, runs the same tests as a release and keeps the downloads (Gradle, NuGet,
 # Robolectric's Android jars) in the cache. Caches saved on main are the only ones a tag can
 # read, so this is what lets the Release workflow skip most of its downloads.
 name: Test
@@ -46,9 +46,15 @@ jobs:
         shell: pwsh
         run: ./build-native.ps1 -Tests
 
+      # The whole solution, the WPF app and the mic installer included: dotnet test alone builds only
+      # the tests and what they use, so a broken window (XAML, code-behind) would pass unnoticed.
+      - name: Compila l'app Windows
+        shell: pwsh
+        run: dotnet build SoundBoardKing.slnx -c Release
+
       - name: Test Windows
         shell: pwsh
-        run: dotnet test SoundBoardKing.slnx -c Release
+        run: dotnet test SoundBoardKing.slnx -c Release --no-build
 
       - name: Test Android
         shell: pwsh
