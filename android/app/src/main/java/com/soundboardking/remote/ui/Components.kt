@@ -13,9 +13,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,19 +77,43 @@ fun KeepScreenOn() {
 
 typealias OnPlay = (soundId: String, target: PlayTarget) -> Unit
 
-/** Long-press menu of a sound: play as usual, preview in the PC's headphones only, or mic only. */
+/**
+ * Long-press menu of a sound: play as usual, preview in the PC's headphones only, or mic only.
+ * A play item held down shows the pad, as a sound held down does: meanwhile the menu is invisible
+ * (still there, it keeps the finger's touches), and it closes once the finger lifts.
+ */
 @Composable
 fun PlayMenu(expanded: Boolean, onDismiss: () -> Unit, onRename: (() -> Unit)? = null, onPick: (PlayTarget) -> Unit) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    val pad = LocalSoundPad.current
+    // Stays true while the menu closes after a hold, so it doesn't show again on the way out.
+    var hidden by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) { if (expanded) hidden = false }
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = { if (!hidden) onDismiss() },
+        // The other finger that keeps the pad as it is lands here while the menu is open.
+        modifier = (if (pad != null) Modifier.padHoldSecondFinger(pad.hold) else Modifier).alpha(if (hidden) 0f else 1f),
+        containerColor = if (hidden) Color.Transparent else MenuDefaults.containerColor,
+        tonalElevation = if (hidden) 0.dp else MenuDefaults.TonalElevation,
+        shadowElevation = if (hidden) 0.dp else MenuDefaults.ShadowElevation,
+    ) {
         listOf(
             PlayTarget.Default to "Riproduci",
             PlayTarget.Speakers to "Anteprima (solo in cuffia sul PC)",
             PlayTarget.Mic to "Solo nel microfono",
         ).forEach { (target, label) ->
-            DropdownMenuItem(text = { Text(label) }, onClick = {
-                onDismiss()
-                onPick(target)
-            })
+            DropdownMenuItem(
+                text = { Text(label) },
+                onClick = {
+                    onDismiss()
+                    onPick(target)
+                },
+                modifier = Modifier.padPlayPress(
+                    onHolding = { held ->
+                        if (held) hidden = true else onDismiss()
+                    },
+                ) { onPick(target) },
+            )
         }
         if (onRename != null) {
             HorizontalDivider()

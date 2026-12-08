@@ -58,6 +58,7 @@ import com.soundboardking.remote.ui.theme.GoldSoft
 import com.soundboardking.remote.ui.theme.Background
 import com.soundboardking.remote.ui.theme.Panel
 import com.soundboardking.remote.ui.theme.TextDim
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -299,15 +300,45 @@ private suspend fun AwaitPointerEventScope.followHold(
     send: (pitch: Double, speed: Double) -> Unit,
 ) {
     val padWidth = HeldPadWidth.toPx()
-    while (true) {
-        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-        change.consume()
-        if (!change.pressed) break
-        val delta = change.position - down.position
-        hold.move(delta.x / padWidth, -delta.y / (padWidth / PadAspect))
-        send(hold.pitch, hold.speed)
+    try {
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            change.consume()
+            if (!change.pressed) break
+            val delta = change.position - down.position
+            hold.move(delta.x / padWidth, -delta.y / (padWidth / PadAspect))
+            send(hold.pitch, hold.speed)
+        }
+    } finally {
+        // Also when the gesture is cut short (the touched item went away): the pad doesn't stay up.
+        hold.finish()?.let { (p, s) -> send(p, s) }
     }
-    hold.finish()?.let { (p, s) -> send(p, s) }
+}
+
+/**
+ * The [down] finger held on a sound: the pad shows as when its chip is held and [play] runs a little
+ * later, already changed by it, or at once if the finger lifts first.
+ */
+private suspend fun AwaitPointerEventScope.holdThenPlay(
+    down: PointerInputChange,
+    pad: SoundPad,
+    haptic: HapticFeedback,
+    scope: CoroutineScope,
+    play: () -> Unit,
+) {
+    startHold(down, pad.hold, haptic, pad.current)
+    var played = false
+    val start = scope.launch {
+        delay(SoundStartMillis)
+        played = true
+        play()
+    }
+    try {
+        followHold(down, pad.hold, pad.onChange)
+    } finally {
+        start.cancel()
+    }
+    if (!played) play()
 }
 
 /** The pad as the sounds reach it: [current] pitch and speed, and where changes go. */
@@ -378,18 +409,47 @@ fun Modifier.soundPress(enabled: Boolean, onPlay: () -> Unit, onMenu: () -> Unit
                         if (up != null) play()
                         return@awaitEachGesture
                     }
-                    startHold(down, pad.hold, haptic, pad.current)
-                    var played = false
-                    val start = scope.launch {
-                        delay(SoundStartMillis)
-                        played = true
-                        play()
-                    }
-                    followHold(down, pad.hold, pad.onChange)
-                    start.cancel()
-                    if (!played) play()
+                    holdThenPlay(down, pad, haptic, scope, play)
                 }
                 Press.None -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * A play item of a sound's menu ("Riproduci", "Anteprima"...): held still a moment, it works as a
+ * sound held down ([soundPress]), the pad shows and [onPlay] runs a little later, already changed by
+ * it. [onHolding] is true while the pad shows, so the menu can step aside, and false when it is
+ * over. A tap is left to the item itself.
+ */
+@Composable
+fun Modifier.padPlayPress(onHolding: (Boolean) -> Unit, onPlay: () -> Unit): Modifier {
+    val pad = LocalSoundPad.current
+    val play by rememberUpdatedState(onPlay)
+    val holding by rememberUpdatedState(onHolding)
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    if (pad == null) return this
+    return pointerInput(pad) {
+        awaitEachGesture {
+            // Before the item, which would click otherwise; untouched until it is a hold.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val ended = withTimeoutOrNull(SoundPadHoldMillis) {
+                var done = false
+                while (!done) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    done = change == null || !change.pressed || change.isConsumed ||
+                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                }
+                true
+            }
+            if (ended == true) return@awaitEachGesture
+            holding(true)
+            try {
+                holdThenPlay(down, pad, haptic, scope, play)
+            } finally {
+                holding(false)
             }
         }
     }
