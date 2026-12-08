@@ -78,7 +78,12 @@ public class MicFxEndToEndTests(ITestOutputHelper output)
             voice.Read(levels);
         int loudest = Array.IndexOf(levels, levels.Max());
         output.WriteLine("voce: " + string.Join(" ", levels.Select(l => l.ToString("0.00"))));
-        Assert.Equal(BandOf(1000), loudest);
+        // The robot's carrier, as in VoiceFx::Robot (native/SbkMicFx/VoiceFx.cpp).
+        const double RobotHz = 55;
+        // The tap is taken after the voice effect, and the robot is a ring modulation at 55 Hz: the 1 kHz
+        // voice comes out mostly as 945 and 1055 Hz, alike in level, just either side of the boundary
+        // between two bands (~1027 Hz). Which one is louder depends on the phase each window catches.
+        Assert.InRange(loudest, BandOf(1000 - RobotHz), BandOf(1000 + RobotHz));
         Assert.True(levels[BandOf(440)] < levels[loudest] - 0.2f, "the sounds must not be in the voice tap");
 
         var rest = await process.StandardOutput.ReadToEndAsync();
