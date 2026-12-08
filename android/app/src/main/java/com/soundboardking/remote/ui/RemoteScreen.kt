@@ -79,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -444,6 +445,7 @@ internal fun compactForSearch(text: String): String =
 @Composable
 private fun SearchTab(library: StateDto, playingIds: Set<String>, onPlay: OnPlay) {
     var query by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
     val results = remember(library, query) {
         val all = library.sounds // already in the order chosen on the PC
         val words = query.split(Regex("\\s+")).map(::compactForSearch).filter { it.isNotEmpty() }
@@ -460,6 +462,15 @@ private fun SearchTab(library: StateDto, playingIds: Set<String>, onPlay: OnPlay
             onValueChange = { query = it },
             placeholder = { Text("Cerca tra ${library.sounds.size} suoni") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = if (query.isEmpty()) null else {
+                {
+                    // Empties the search and puts the keyboard away: every sound shows again.
+                    IconButton(onClick = {
+                        query = ""
+                        focus.clearFocus()
+                    }) { Icon(Icons.Filled.Close, contentDescription = "Cancella la ricerca") }
+                }
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(12.dp),
         )

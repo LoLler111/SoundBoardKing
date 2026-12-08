@@ -509,6 +509,13 @@ public partial class MainWindow : Window
         }
     }
 
+    // The X in the search box: empties it and shows every sound again, at once (not after the typing delay).
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        _viewModel.SearchText = string.Empty;
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Control)

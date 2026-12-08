@@ -75,7 +75,7 @@
                 </Button>
 
                 <Grid DockPanel.Dock="Right" Width="300">
-                    <TextBox x:Name="SearchBox"
+                    <TextBox x:Name="SearchBox" Padding="8,6,30,6"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
                     <TextBlock Text="Cerca suoni… (Ctrl+F)" Margin="11,0,0,0" VerticalAlignment="Center"
                                Foreground="{StaticResource TextDimBrush}" IsHitTestVisible="False">
@@ -90,6 +90,20 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <!-- Empties the search, so every sound shows again; only there when something is typed. -->
+                    <Button Content="&#xE711;" FontSize="10" Focusable="False"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0"
+                            ToolTip="Cancella la ricerca" Click="ClearSearch_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SmallIconButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </Grid>
                 <!-- Just left of the search, so it is at hand while playing. -->
                 <CheckBox DockPanel.Dock="Right" Content="Più suoni insieme" IsChecked="{Binding AllowOverlap}"
