@@ -55,6 +55,7 @@ public partial class VideoImportWindow : Window
             _seekTimer.Stop();
             Video.Close();
             _model.Dispose();
+            _main.TrimMemorySoon();
         };
     }
 

@@ -340,6 +340,7 @@ public sealed partial class TtsViewModel(MainViewModel main) : ObservableObject,
             download.Cancel();
         // The neural models take hundreds of MB: only while the window is open.
         Task.Run(main.Speech.ReleaseModels);
+        main.TrimMemorySoon();
     }
 }
 

@@ -32,7 +32,11 @@ public partial class SoundEditorWindow : Window
             await _model.LoadAsync();
             Wave.Focus();
         };
-        Closed += (_, _) => _model.Dispose();
+        Closed += (_, _) =>
+        {
+            _model.Dispose();
+            main.TrimMemorySoon();
+        };
     }
 
     private void Model_PropertyChanged(object? sender, PropertyChangedEventArgs e)

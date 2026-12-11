@@ -21,7 +21,7 @@ public sealed record FadeCurveOption(FadeCurve Curve, string Label);
 public sealed partial class SoundEditorViewModel : ObservableObject, IDisposable
 {
     // Undo keeps whole copies: past this much memory the oldest steps are dropped.
-    private const long UndoBudgetBytes = 768L << 20;
+    private const long UndoBudgetBytes = 256L << 20;
 
     private static readonly Lazy<HttpClient> SharedHttp = new(() =>
     {
