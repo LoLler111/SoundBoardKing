@@ -18,8 +18,6 @@ internal sealed class ProcessTree
 
     public static ProcessTree Snapshot() => new(ReadAll());
 
-    public string? FileNameOf(int processId) => _byId.TryGetValue(processId, out var entry) ? entry.FileName : null;
-
     /// <summary>
     /// The first process of the app: up through the parents for as long as they are the same program. A
     /// browser plays its audio from a helper process, whose top one is the browser itself.

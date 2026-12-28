@@ -524,7 +524,7 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="Nessun suono in riproduzione" FontWeight="SemiBold" />
+                        <TextBlock Text="Nessun suono in riproduzione" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         <ProgressBar Margin="0,6,0,0" Value="0" />
                     </StackPanel>
                     <ItemsControl x:Name="NowPlayingList" Grid.Column="1" ItemsSource="{Binding NowPlaying}">
