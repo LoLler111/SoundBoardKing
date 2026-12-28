@@ -235,7 +235,7 @@ public partial class MainWindow : Window
         var details = width >= 1180 ? Visibility.Visible : Visibility.Collapsed;
         EffectAmountText.Visibility = PadSpeedText.Visibility = PadPitchText.Visibility = details;
         var volumes = width >= 1060 ? Visibility.Visible : Visibility.Collapsed;
-        SpeakerVolumeText.Visibility = MicVolumeText.Visibility = MicAppStateText.Visibility = volumes;
+        SpeakerVolumeText.Visibility = MicVolumeText.Visibility = volumes;
     }
 
     // Something closed the pad: un-press its button too.

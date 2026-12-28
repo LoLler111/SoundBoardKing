@@ -16,6 +16,7 @@ public sealed partial class MainViewModel
     private const int WatchSeconds = 3;
     private int _micAppWatchIn;
     private bool _micAppsRefreshing;
+    private AppAudioSource? _micAppSource; // the running copy of the app being sent
     private int _micAppRequest; // a newer click makes the answers to the older ones void
 
     /// <summary>The app chosen last, sent or not; null until the first choice.</summary>
@@ -144,15 +145,19 @@ public sealed partial class MainViewModel
             return;
         }
         IsMicAppOn = true;
+        _micAppSource = source;
         _engine.SendApp(source.ProcessId);
         _micAppLevelTimer.Start();
-        StatusText = $"Chi ti ascolta sente anche {app.Name}.";
         UpdateMicApp();
+        StatusText = MicAppIndicator == "active"
+            ? $"Chi ti ascolta sente anche {app.Name}."
+            : $"{app.Name} andrà nel microfono appena un programma lo usa.";
     }
 
     private void StopMicApp()
     {
         _micAppRequest++;
+        _micAppSource = null;
         _engine.StopApp();
         _micAppLevelTimer.Stop();
         MicAppLevel = 0;
@@ -206,9 +211,9 @@ public sealed partial class MainViewModel
         {
             int request = _micAppRequest;
             bool menu = IsMicAppMenuOpen;
-            var watched = IsMicAppOn ? MicApp : null;
+            var watched = _micAppSource;
             var (apps, current) = await Task.Run(() =>
-                (menu ? AppAudioSources.List() : null, watched is null ? null : AppAudioSources.Find(watched.Path)));
+                (menu ? AppAudioSources.List() : null, watched is null ? null : AppAudioSources.Refresh(watched)));
 
             if (apps is not null)
             {

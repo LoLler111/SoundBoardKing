@@ -498,18 +498,17 @@
                         </DockPanel.Style>
                         <Button DockPanel.Dock="Right" Margin="6,0,0,0" Style="{StaticResource SmallIconButton}" Content="&#xE711;" VerticalAlignment="Center"
                                 ToolTip="Smetti di mandare l'app nel microfono" Command="{Binding ToggleMicAppCommand}" />
-                        <Grid DockPanel.Dock="Left" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,0">
-                            <TextBlock Style="{StaticResource NoAppIcon}" FontSize="16" />
-                            <Image Source="{Binding MicApp.Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
-                        </Grid>
+                        <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <Grid Width="22" Height="22">
+                                <TextBlock Style="{StaticResource NoAppIcon}" FontSize="16" />
+                                <Image Source="{Binding MicApp.Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Grid>
+                            <ProgressBar Maximum="1" Value="{Binding MicAppLevel, Mode=OneWay}" Foreground="{StaticResource MicBrush}" Height="3" Margin="0,3,0,0" />
+                        </StackPanel>
                         <StackPanel VerticalAlignment="Center">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding MicAppState}" FontSize="12" Margin="8,0,0,0"
-                                           Foreground="{StaticResource MicBrush}" VerticalAlignment="Center"
-                                           x:Name="MicAppStateText" />
-                                <TextBlock Text="{Binding MicApp.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            </DockPanel>
-                            <ProgressBar Maximum="1" Value="{Binding MicAppLevel, Mode=OneWay}" Foreground="{StaticResource MicBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding MicApp.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding MicAppState}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource MicBrush}" />
                         </StackPanel>
                     </DockPanel>
                     <StackPanel Grid.Column="1">

@@ -41,6 +41,20 @@ public static class AppAudioSources
         return Describe(root, sounding.GetValueOrDefault(root), recording.GetValueOrDefault(root), tree);
     }
 
+    /// <summary>The same copy of the app found before, as it is now; null once it has been closed.</summary>
+    public static AppAudioSource? Refresh(AppAudioSource app)
+    {
+        // Windows gives the ids of closed processes to new ones: the file must be the same too.
+        if (!string.Equals(ProcessTree.PathOf(app.ProcessId), app.Path, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var tree = ProcessTree.Snapshot();
+        return app with
+        {
+            IsSounding = SessionsByApp(DataFlow.Render, tree).GetValueOrDefault(app.ProcessId),
+            UsesMicrophone = SessionsByApp(DataFlow.Capture, tree).GetValueOrDefault(app.ProcessId),
+        };
+    }
+
     /// <summary>One entry per program (the one sounding, of several copies) in the order of the menu.</summary>
     internal static IReadOnlyList<AppAudioSource> Arrange(IEnumerable<AppAudioSource> apps) =>
         apps.GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase)
