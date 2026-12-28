@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using SoundBoardKing.Audio.Apps;
 
 namespace SoundBoardKing.Audio;
 
@@ -28,17 +29,35 @@ public sealed class AudioEngine : IDisposable
     private MixingSampleProvider? _micMixer;
     private VolumeSampleProvider? _micMaster;
     private readonly LevelingSwitch _leveling = new();
+    private readonly LevelingSwitch _micLimiting = new();
     private SpectrumTap? _speakerTap;
     private SpectrumTap? _micTap;
     private string? _deviceId;
     private float _speakerVolume = 1f;
     private float _micVolume = 1f;
 
-    public AudioEngine(IMicFeed? micFeed = null) => _micFeed = micFeed ?? new NullMicFeed();
+    private readonly Func<int, AppAudioBuffer, Action<Exception>, IDisposable> _captureApp;
+    private int? _appProcessId;
+    private AppAudioBuffer? _app;
+    private IDisposable? _appCapture;
+    private float _appVolume = 1f;
+
+    public AudioEngine(IMicFeed? micFeed = null)
+        : this(micFeed, (processId, buffer, failed) => new AppAudioCapture(processId, buffer, failed)) { }
+
+    /// <summary>Tests pass their own capture of an app's audio.</summary>
+    internal AudioEngine(IMicFeed? micFeed, Func<int, AppAudioBuffer, Action<Exception>, IDisposable> captureApp)
+    {
+        _micFeed = micFeed ?? new NullMicFeed();
+        _captureApp = captureApp;
+    }
 
     public event EventHandler<Playback>? PlaybackStarted;
     public event EventHandler<Playback>? PlaybackEnded;
     public event EventHandler<Exception>? OutputFailed;
+
+    /// <summary>The audio of the app sent to the microphone could not be captured; nothing is sent any more.</summary>
+    public event EventHandler<Exception>? AppCaptureFailed;
 
     public bool IsMicAvailable => _micFeed.IsAvailable;
 
@@ -85,7 +104,11 @@ public sealed class AudioEngine : IDisposable
     public bool LevelingEnabled
     {
         get => _leveling.Enabled;
-        set => _leveling.Enabled = value;
+        set
+        {
+            _leveling.Enabled = value;
+            UpdateMicLimiting();
+        }
     }
 
     public static IReadOnlyList<AudioDevice> GetOutputDevices() => GetDevices(DataFlow.Render);
@@ -272,10 +295,73 @@ public sealed class AudioEngine : IDisposable
         };
         _micMixer.MixerInputEnded += OnMixerInputEnded;
         _micMaster = new VolumeSampleProvider(_micMixer) { Volume = _micVolume };
-        _micTap = new SpectrumTap(new Limiter(_micMaster, _leveling));
+        _micTap = new SpectrumTap(new Limiter(_micMaster, _micLimiting));
         _micFeed.Attach(_micTap);
         return true;
     }
+
+    // ---- An app's audio into the microphone -----------------------------------------------------
+
+    /// <summary>The app is going into the microphone (false while waiting for some program to record).</summary>
+    public bool IsSendingApp => _app is not null;
+
+    /// <summary>Volume of the app in the microphone, before <see cref="MicVolume"/>; the sounds keep theirs.</summary>
+    public float AppVolume
+    {
+        get => _appVolume;
+        set
+        {
+            _appVolume = Math.Clamp(value, 0f, 1f);
+            if (_app is { } app)
+                app.Volume = _appVolume;
+        }
+    }
+
+    /// <summary>Loudest the app has been in the microphone since the last call, 0..1.</summary>
+    public float TakeAppLevel() => _app?.TakeLevel() ?? 0f;
+
+    /// <summary>
+    /// Sends what an app plays into the microphone, together with the sounds, until <see cref="StopApp"/>:
+    /// stopping or pausing the sounds leaves it alone, and the effects do not touch it. It starts as soon as
+    /// the microphone is in use, see <see cref="ConnectApp"/>.
+    /// </summary>
+    public void SendApp(int processId)
+    {
+        StopApp();
+        _appProcessId = processId;
+        ConnectApp();
+    }
+
+    /// <summary>Starts sending the chosen app if the microphone has become available; call it now and then.</summary>
+    public void ConnectApp()
+    {
+        if (_appProcessId is not { } processId || _app is not null || !EnsureMic())
+            return;
+        var app = new AppAudioBuffer(_micMixer!.WaveFormat.SampleRate) { Volume = _appVolume };
+        _app = app;
+        UpdateMicLimiting();
+        _micMixer.AddMixerInput(SampleChains.ToFormat(app, _micMixer.WaveFormat));
+        _appCapture = _captureApp(processId, app, ex => Post((_, error) =>
+        {
+            if (!ReferenceEquals(_app, app))
+                return; // stopped or changed in the meantime
+            StopApp();
+            AppCaptureFailed?.Invoke(this, error);
+        }, ex));
+    }
+
+    public void StopApp()
+    {
+        _appProcessId = null;
+        _appCapture?.Dispose();
+        _appCapture = null;
+        _app?.Stop();
+        _app = null;
+        UpdateMicLimiting();
+    }
+
+    // An app is as loud as it likes, whatever the sounds do: with one in the mix the limiter is always on.
+    private void UpdateMicLimiting() => _micLimiting.Enabled = _leveling.Enabled || _app is not null;
 
     // Runs on the audio thread, inside the mixer's lock: never call back into a mixer from here.
     private void OnMixerInputEnded(object? sender, SampleProviderEventArgs e)
@@ -344,6 +430,7 @@ public sealed class AudioEngine : IDisposable
 
     public void Dispose()
     {
+        StopApp();
         CloseOutput();
         _micFeed.Detach();
         _micFeed.Dispose();

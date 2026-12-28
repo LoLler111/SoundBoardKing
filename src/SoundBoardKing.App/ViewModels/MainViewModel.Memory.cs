@@ -9,7 +9,7 @@ public sealed partial class MainViewModel
     // enough that Task Manager shows the memory back while one is looking.
     private static readonly TimeSpan TrimDelay = TimeSpan.FromSeconds(3);
 
-    // While sounds play the trim waits; it looks again this often.
+    // While sounds or an app play the trim waits; it looks again this often.
     private static readonly TimeSpan TrimRetry = TimeSpan.FromSeconds(10);
 
     private DispatcherTimer? _trimTimer;
@@ -33,7 +33,7 @@ public sealed partial class MainViewModel
         var timer = new DispatcherTimer(DispatcherPriority.Background);
         timer.Tick += (_, _) =>
         {
-            if (_engine.Current is not null)
+            if (_engine.Current is not null || _engine.IsSendingApp)
             {
                 timer.Interval = TrimRetry;
                 return;

@@ -93,6 +93,13 @@ Utile come riferimento: i flag `speakers`/`mic` permettono di suonare solo in cu
 - **Tutta la logica sta nell'app C#**: ricampiona al formato del microfono, applica volume, scrive nel ring buffer. La DLL fa solo `mic[i] += buffer[i]` con clipping morbido. Meno codice nativo = meno crash dell'audio di sistema.
 - `IMicFeed` astrae l'uscita: implementazione `ApoMicFeed` (principale) e, se servisse un ripiego, `VirtualCableMicFeed` (VB-CABLE).
 
+### Audio di un'app nel microfono
+Il pulsante a sinistra di quello del microfono manda a chi ascolta anche l'audio di un altro programma, insieme ai suoni.
+- **Cattura** (`Audio/Apps/AppAudioCapture`): *process loopback* di Windows sul primo processo dell'app e sui suoi discendenti (un browser suona da un processo secondario). L'app continua a suonare in cuffia per conto suo. Windows 11, o Windows 10 dalla 2004.
+- **Mix**: è una voce in più nel mixer del microfono (`AudioEngine.SendApp`), con il suo volume. «Ferma tutto», la pausa e «Più suoni insieme» riguardano solo i suoni; effetti, velocità e tono non la toccano. `AppAudioBuffer` tiene 40 ms di scorta, perché app e microfono hanno orologi diversi. Finché c'è un'app il limitatore del microfono è sempre acceso.
+- **Regole**: sempre spento all'avvio; si ferma se si spegne il microfono, se l'app si chiude o se inizia a usare il microfono (chi ascolta sentirebbe la propria voce tornare indietro: per lo stesso motivo le app in chiamata non si possono scegliere). Di un browser passano tutte le schede.
+- **Da provare su un PC vero**: ritardo percepito, app con audio protetto, effetto del mixer del volume di Windows sull'audio catturato.
+
 ### Modello dati (JSON, `%APPDATA%\SoundBoardKing\library.json`)
 ```json
 {

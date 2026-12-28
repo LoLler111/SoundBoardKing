@@ -73,6 +73,7 @@ public partial class MainWindow : Window
         Deactivated += ClosePad;
         LocationChanged += ClosePad;
         SizeChanged += ClosePad;
+        SizeChanged += (_, e) => FitPlaybackBar(e.NewSize.Width);
         _viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.HasArtists))
@@ -212,6 +213,29 @@ public partial class MainWindow : Window
         menu.PlacementTarget = button;
         menu.Placement = placement;
         menu.IsOpen = true;
+    }
+
+    // ---- An app's audio into the microphone ---------------------------------------------------
+
+    private long _micAppMenuClosedAt;
+
+    private void MicAppPopup_Closed(object? sender, EventArgs e) => _micAppMenuClosedAt = Environment.TickCount64;
+
+    // The press that closes the menu may be on this very button: its click must not open it again.
+    private void MicAppMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Environment.TickCount64 - _micAppMenuClosedAt >= MenuReopenDelayMs)
+            _viewModel.IsMicAppMenuOpen = true;
+    }
+
+    // In a narrow window the playback bar gives up the numbers, so what is playing keeps its room:
+    // first those of effect, speed and pitch, then the volumes'. The knob's tooltip and the open pad still tell theirs.
+    private void FitPlaybackBar(double width)
+    {
+        var details = width >= 1180 ? Visibility.Visible : Visibility.Collapsed;
+        EffectAmountText.Visibility = PadSpeedText.Visibility = PadPitchText.Visibility = details;
+        var volumes = width >= 1060 ? Visibility.Visible : Visibility.Collapsed;
+        SpeakerVolumeText.Visibility = MicVolumeText.Visibility = MicAppStateText.Visibility = volumes;
     }
 
     // Something closed the pad: un-press its button too.

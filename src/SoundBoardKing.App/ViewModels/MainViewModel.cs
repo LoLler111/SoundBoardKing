@@ -99,6 +99,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _engine.PlaybackStarted += OnPlaybackStarted;
         _engine.PlaybackEnded += OnPlaybackEnded;
         _engine.OutputFailed += (_, ex) => StatusText = $"Dispositivo audio non disponibile: {ex.Message}";
+        _engine.AppCaptureFailed += OnAppCaptureFailed;
     }
 
     public ObservableCollection<CategoryNodeViewModel> CategoryRoots { get; } = [];
@@ -323,6 +324,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (value == _settings.PlayOnMic)
                 return;
             _settings.PlayOnMic = value;
+            if (!value)
+                StopMicApp(); // off means nothing of ours in the microphone
             OnPropertyChanged();
             UpdateMicStatus();
             ScheduleSave();
@@ -368,6 +371,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ApplyEffectTarget();
         OnPropertyChanged(nameof(EffectTarget));
         OnPropertyChanged(nameof(EffectTargetLabel));
+        InitializeMicApp();
         UpdateMicStatus();
         _micTimer.Start();
 
@@ -587,6 +591,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 MicFxState.AccessDenied => "Microfono: accesso negato",
                 _ => "Microfono: non installato",
             };
+        UpdateMicApp();
     }
 
     // ---- Hotbar ------------------------------------------------------------------------------
@@ -1366,6 +1371,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _loudnessCancel.Cancel();
         _progressTimer.Stop();
         _micTimer.Stop();
+        _micAppLevelTimer.Stop();
         if (_initialized)
             SaveNow();
         _micFeed.SetVoiceEffect(0, 0); // the voice goes back to normal at once, not after the timeout

@@ -26,6 +26,14 @@ public sealed class LocalSettings
     /// <summary>Height of the favourites buttons area, in device-independent pixels.</summary>
     public double HotbarHeight { get; set; } = 128;
 
+    /// <summary>The program whose audio was last sent into the microphone, ready for the next time (never on by itself).</summary>
+    public string? MicAppPath { get; set; }
+
+    public string? MicAppName { get; set; }
+
+    /// <summary>Volume of that app in the microphone, 0..1.</summary>
+    public float MicAppVolume { get; set; } = 0.8f;
+
     /// <summary>Name of the text-to-speech voice last used (the voices installed differ between PCs).</summary>
     public string? TtsVoice { get; set; }
 

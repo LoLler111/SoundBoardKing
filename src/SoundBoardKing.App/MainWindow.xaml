@@ -14,6 +14,19 @@
     <Window.Resources>
         <conv:IntEqualsConverter x:Key="IntEquals" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <!-- Stands in for the icon of the app sent into the microphone: none chosen yet, or it has no icon. -->
+        <Style x:Key="NoAppIcon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="Text" Value="&#xECAA;" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding MicApp.Icon, FallbackValue={x:Null}}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -437,11 +450,76 @@
 
                 <!-- One bar per sound playing, side by side; each disappears when its sound ends or is stopped. -->
                 <Grid Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
-                    <StackPanel>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The app going into the microphone: its name while no sound plays, just its icon beside the sounds. -->
+                    <StackPanel Orientation="Horizontal" ToolTip="{Binding MicApp.Name}">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsMicAppOn}" Value="True" />
+                                            <Condition Binding="{Binding IsPlaying}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <StackPanel VerticalAlignment="Center">
+                            <Grid Width="22" Height="22">
+                                <TextBlock Style="{StaticResource NoAppIcon}" FontSize="16" />
+                                <Image Source="{Binding MicApp.Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Grid>
+                            <ProgressBar Maximum="1" Value="{Binding MicAppLevel, Mode=OneWay}" Foreground="{StaticResource MicBrush}" Height="3" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button Margin="2,0,0,0" Style="{StaticResource SmallIconButton}" Content="&#xE711;" VerticalAlignment="Center"
+                                ToolTip="Smetti di mandare l'app nel microfono" Command="{Binding ToggleMicAppCommand}" />
+                        <Border Width="1" Margin="6,2,12,2" Background="{StaticResource LineBrush}" />
+                    </StackPanel>
+                    <DockPanel Grid.Column="1">
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsMicAppOn}" Value="True" />
+                                            <Condition Binding="{Binding IsPlaying}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <Button DockPanel.Dock="Right" Margin="6,0,0,0" Style="{StaticResource SmallIconButton}" Content="&#xE711;" VerticalAlignment="Center"
+                                ToolTip="Smetti di mandare l'app nel microfono" Command="{Binding ToggleMicAppCommand}" />
+                        <Grid DockPanel.Dock="Left" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource NoAppIcon}" FontSize="16" />
+                            <Image Source="{Binding MicApp.Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Grid>
+                        <StackPanel VerticalAlignment="Center">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding MicAppState}" FontSize="12" Margin="8,0,0,0"
+                                           Foreground="{StaticResource MicBrush}" VerticalAlignment="Center"
+                                           x:Name="MicAppStateText" />
+                                <TextBlock Text="{Binding MicApp.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <ProgressBar Maximum="1" Value="{Binding MicAppLevel, Mode=OneWay}" Foreground="{StaticResource MicBrush}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                    <StackPanel Grid.Column="1">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsMicAppOn}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -450,7 +528,7 @@
                         <TextBlock Text="Nessun suono in riproduzione" FontWeight="SemiBold" />
                         <ProgressBar Margin="0,6,0,0" Value="0" />
                     </StackPanel>
-                    <ItemsControl x:Name="NowPlayingList" ItemsSource="{Binding NowPlaying}">
+                    <ItemsControl x:Name="NowPlayingList" Grid.Column="1" ItemsSource="{Binding NowPlaying}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <UniformGrid Rows="1" />
@@ -536,7 +614,7 @@
                                                    Opacity="0.6" Margin="0,4" />
                                 <Slider Minimum="0" Maximum="100" Value="{Binding SpeakerVolume}" VerticalAlignment="Center" />
                             </Grid>
-                            <TextBlock Text="{Binding SpeakerVolume, StringFormat={}{0:0}%}" Width="40" TextAlignment="Right"
+                            <TextBlock x:Name="SpeakerVolumeText" Text="{Binding SpeakerVolume, StringFormat={}{0:0}%}" Width="40" TextAlignment="Right"
                                        VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}" />
                         </StackPanel>
                     </Border>
@@ -584,7 +662,7 @@
                               Value="{Binding EffectAmount}" IsEnabled="{Binding HasEffect}"
                               Fill="{StaticResource AccentBrush}" Track="{StaticResource TrackBrush}" Foreground="{StaticResource TextBrush}"
                               ToolTip="{Binding EffectAmountPercent}" ToolTipService.InitialShowDelay="0" />
-                    <TextBlock Text="{Binding EffectAmountPercent, StringFormat={}{0}%}" Width="34" Margin="4,0,0,0" VerticalAlignment="Center"
+                    <TextBlock x:Name="EffectAmountText" Text="{Binding EffectAmountPercent, StringFormat={}{0}%}" Width="34" Margin="4,0,0,0" VerticalAlignment="Center"
                                FontSize="12" Foreground="{StaticResource TextDimBrush}" />
                     <!-- Sound pad: across = speed, faster on the right (pitch kept), up and down = pitch, higher at the top (speed kept). -->
                     <!-- Pressed and dragged it works the pad on the fly: let go and the effect goes back, unless the right button was pressed too. -->
@@ -614,8 +692,8 @@
                         </ToggleButton.Template>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE80A;" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding SpeedText}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0" />
-                            <TextBlock Text="{Binding PitchText}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            <TextBlock x:Name="PadSpeedText" Text="{Binding SpeedText}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            <TextBlock x:Name="PadPitchText" Text="{Binding PitchText}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0" />
                         </StackPanel>
                     </ToggleButton>
                     <Popup x:Name="PadPopup" IsOpen="{Binding IsChecked, ElementName=PadToggle}" PlacementTarget="{Binding ElementName=PadToggle}"
@@ -650,6 +728,160 @@
                                     <TextBlock x:Name="PadHoldHint" FontSize="10" Foreground="{StaticResource AccentBrush}" Visibility="Collapsed"
                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,8,0" IsHitTestVisible="False" />
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                    <!-- Another program's audio into the microphone: the icon turns it on and off, the chevron opens the list. -->
+                    <StackPanel x:Name="MicAppButtons" Orientation="Horizontal" Margin="8,0,0,0" IsEnabled="{Binding CanSendMicApp}"
+                                ToolTip="{Binding MicAppToolTip}" ToolTipService.ShowOnDisabled="True" ToolTipService.InitialShowDelay="200">
+                        <Button Width="30" Height="30" Cursor="Hand" Command="{Binding ToggleMicAppCommand}"
+                                AutomationProperties.Name="Audio di un'app nel microfono">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Border x:Name="Bd" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource LineBrush}"
+                                                BorderThickness="1" CornerRadius="6,0,0,6">
+                                            <Grid x:Name="Icon" Width="18" Height="18" Opacity="0.5">
+                                                <TextBlock x:Name="NoApp" Style="{StaticResource NoAppIcon}" FontSize="14" />
+                                                <Image Source="{Binding MicApp.Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Grid>
+                                        </Border>
+                                        <Ellipse x:Name="Dot" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                 Margin="0,2,2,0" Visibility="Collapsed" />
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding MicApp}" Value="{x:Null}">
+                                            <Setter TargetName="Icon" Property="Opacity" Value="1" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding MicAppIndicator}" Value="active">
+                                            <Setter TargetName="Icon" Property="Opacity" Value="1" />
+                                            <Setter TargetName="NoApp" Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                            <Setter TargetName="Dot" Property="Fill" Value="#5BD27A" />
+                                            <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding MicAppIndicator}" Value="idle">
+                                            <Setter TargetName="Icon" Property="Opacity" Value="1" />
+                                            <Setter TargetName="Dot" Property="Fill" Value="{StaticResource AccentBrush}" />
+                                            <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource TextDimBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.4" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <Button Width="18" Height="30" Cursor="Hand" Click="MicAppMenuButton_Click"
+                                AutomationProperties.Name="Scegli l'app da mandare nel microfono">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource LineBrush}"
+                                            BorderThickness="0,1,1,1" CornerRadius="0,6,6,0">
+                                        <TextBlock x:Name="Chevron" FontFamily="{StaticResource IconFont}" Text="&#xE70D;" FontSize="9"
+                                                   Foreground="{StaticResource TextDimBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource LineBrush}" />
+                                            <Setter TargetName="Chevron" Property="Foreground" Value="{StaticResource TextBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.4" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+                    <Popup IsOpen="{Binding IsMicAppMenuOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=MicAppButtons}"
+                           Placement="Top" VerticalOffset="-8" StaysOpen="False" AllowsTransparency="True" Closed="MicAppPopup_Closed">
+                        <Border Width="320" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="6">
+                            <StackPanel>
+                                <TextBlock Text="Manda nel microfono l'audio di…" FontWeight="SemiBold" Margin="8,6,8,8" />
+                                <TextBlock Text="Nessuna app sta suonando. Fai partire l'audio nell'app e comparirà qui." TextWrapping="Wrap"
+                                           Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="8,0,8,8">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasMicApps}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding MicApps}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:MicAppViewModel}">
+                                                <Button Command="{Binding DataContext.PickMicAppCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" Cursor="Hand">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="5" Padding="8,7,10,7">
+                                                                <DockPanel>
+                                                                    <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="22" Height="22" Margin="0,0,10,0"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                    <TextBlock x:Name="Sounding" DockPanel.Dock="Right" Text="in silenzio" FontSize="12" Margin="8,0,0,0"
+                                                                               Foreground="{StaticResource TextDimBrush}" VerticalAlignment="Center" />
+                                                                    <TextBlock x:Name="AppName" Text="{Binding Name}" Foreground="{StaticResource TextBrush}"
+                                                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSounding}" Value="True">
+                                                                    <Setter TargetName="Sounding" Property="Text" Value="sta suonando" />
+                                                                    <Setter TargetName="Sounding" Property="Foreground" Value="{StaticResource MicBrush}" />
+                                                                </DataTrigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource LineBrush}" />
+                                                                </Trigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                                                    <Setter TargetName="AppName" Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                                </DataTrigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <!-- Apps in a call cannot be chosen: the others would hear themselves. -->
+                                <StackPanel Visibility="{Binding HasMicAppsInCall, Converter={StaticResource BoolToVisibility}}">
+                                    <Border Height="1" Margin="8,6" Background="{StaticResource LineBrush}" />
+                                    <ItemsControl ItemsSource="{Binding MicAppsInCall}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:MicAppViewModel}">
+                                                <DockPanel Margin="8,4,10,4">
+                                                    <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="22" Height="22" Margin="0,0,10,0" Opacity="0.5"
+                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextDimBrush}" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="Sta usando il microfono: chi ti ascolta sentirebbe la propria voce tornare indietro." TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="8,2,8,4" />
+                                </StackPanel>
+                                <Border Height="1" Margin="8,6" Background="{StaticResource LineBrush}" />
+                                <DockPanel Margin="8,2,8,4">
+                                    <TextBlock DockPanel.Dock="Left" Text="Volume dell'app" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MicAppVolume, StringFormat={}{0:0}%}" Width="40" TextAlignment="Right"
+                                               VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}" />
+                                    <Slider Minimum="0" Maximum="100" Value="{Binding MicAppVolume}" VerticalAlignment="Center"
+                                            Foreground="{StaticResource MicBrush}"
+                                            ToolTip="Solo per chi ti ascolta: in cuffia l'app resta com'è" />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
                     </Popup>
@@ -713,7 +945,7 @@
                                 <Slider Minimum="0" Maximum="100" Value="{Binding MicVolume}" VerticalAlignment="Center"
                                         Foreground="{StaticResource MicBrush}" />
                             </Grid>
-                            <TextBlock Text="{Binding MicVolume, StringFormat={}{0:0}%}" Width="40" TextAlignment="Right"
+                            <TextBlock x:Name="MicVolumeText" Text="{Binding MicVolume, StringFormat={}{0:0}%}" Width="40" TextAlignment="Right"
                                        VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}" />
                         </StackPanel>
                     </Border>
