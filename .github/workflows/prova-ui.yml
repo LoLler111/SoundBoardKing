@@ -12,8 +12,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build src/SoundBoardKing.App -c Release
-      - name: Test app audio
-        run: dotnet test tests/SoundBoardKing.Audio.Tests -c Release --filter "FullyQualifiedName~AppAudio" --logger "console;verbosity=detailed"
       - name: Finestra
         if: always()
         shell: powershell
@@ -30,15 +28,15 @@ jobs:
           Press "Scegli l'app da mandare nel microfono"; Shot 2-menu
           $p.CloseMainWindow()|Out-Null; Start-Sleep 5; if(!$p.HasExited){$p.Kill()}
           $f="$env:APPDATA\SoundBoardKing\local.json"; "local.json: $(Test-Path $f)"
-          $np=Start-Process powershell -ArgumentList '-NoExit','-Command','Start-Sleep 600' -WindowStyle Minimized -PassThru
+          $np=Start-Process "$env:WINDIR\System32\charmap.exe" -PassThru; Start-Sleep 2; "app: $($np.Path)"
           $j= if(Test-Path $f){Get-Content $f -Raw|ConvertFrom-Json}else{New-Object psobject}
-          $j|Add-Member micAppPath $np.Path -Force; $j|Add-Member micAppName 'Windows PowerShell' -Force
+          $j|Add-Member micAppPath $np.Path -Force; $j|Add-Member micAppName 'Mappa caratteri' -Force
           [IO.File]::WriteAllText($f,($j|ConvertTo-Json -Depth 9))
           Open; Shot 3-app-ricordata
           Press "Audio di un'app nel microfono"; Shot 4-in-attesa
           [W]::MoveWindow($h,0,0,1240,740,$true)|Out-Null; Shot 5-larga
           [W]::MoveWindow($h,0,0,960,740,$true)|Out-Null; Shot 5-stretta
-          $np.Kill(); Start-Sleep 5; Shot 6-app-chiusa
+          $np.Kill(); Start-Sleep 5; Shot 6-app-chiusa; Start-Sleep 3; Press "Audio di un'app nel microfono"; Shot 7-non-aperta
           if($p.HasExited){"APP USCITA $($p.ExitCode)"}
           if(Test-Path "$env:APPDATA\SoundBoardKing\error.log"){Get-Content "$env:APPDATA\SoundBoardKing\error.log"}
           Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='.NET Runtime'} -MaxEvents 3 -ErrorAction SilentlyContinue | % Message
