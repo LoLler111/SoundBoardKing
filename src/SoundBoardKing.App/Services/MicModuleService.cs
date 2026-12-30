@@ -8,6 +8,9 @@ namespace SoundBoardKing.App.Services;
 
 public sealed record MicSetupResult(bool Success, string Message);
 
+/// <summary>A microphone the module is installed on. Name is null when installed by a version that did not save it.</summary>
+public sealed record InstalledMic(string DeviceId, string Slot, string? Name);
+
 /// <summary>
 /// Installs the mic module through SoundBoardKing.MicSetup.exe, which runs elevated (UAC),
 /// and reads which microphones it is installed on.
@@ -20,10 +23,10 @@ public static class MicModuleService
     public static bool IsSetupAvailable =>
         File.Exists(SetupPath) && File.Exists(Path.Combine(AppContext.BaseDirectory, "SbkMicFx.dll"));
 
-    /// <summary>Endpoint ids the module is installed on, with the chain position used.</summary>
-    public static IReadOnlyDictionary<string, string> InstalledDevices()
+    /// <summary>The microphones the module is installed on, connected or not.</summary>
+    public static IReadOnlyList<InstalledMic> InstalledDevices()
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<InstalledMic>();
         using var endpoints = Registry.LocalMachine.OpenSubKey(EndpointsKey);
         if (endpoints is null)
             return result;
@@ -31,7 +34,7 @@ public static class MicModuleService
         {
             using var endpoint = endpoints.OpenSubKey(guid);
             if (endpoint?.GetValue("DeviceId") is string deviceId)
-                result[deviceId] = endpoint.GetValue("Slot") as string ?? "";
+                result.Add(new InstalledMic(deviceId, endpoint.GetValue("Slot") as string ?? "", endpoint.GetValue("Name") as string));
         }
         return result;
     }
@@ -39,8 +42,9 @@ public static class MicModuleService
     public static Task<MicSetupResult> InstallAsync(string deviceId, string slot) =>
         RunAsync($"install --device \"{deviceId}\" --slot {slot}");
 
-    public static Task<MicSetupResult> UninstallAsync(string deviceId) =>
-        RunAsync($"uninstall --device \"{deviceId}\"");
+    /// <summary>Removes the module from these microphones with one administrator prompt and one audio restart.</summary>
+    public static Task<MicSetupResult> UninstallAsync(IEnumerable<string> deviceIds) =>
+        RunAsync($"uninstall --device \"{string.Join(';', deviceIds)}\"");
 
     /// <summary>Copies the SbkMicFx.dll shipped with this version over the installed one.</summary>
     public static Task<MicSetupResult> RefreshAsync() => RunAsync("refresh");

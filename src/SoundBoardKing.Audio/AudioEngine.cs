@@ -116,6 +116,24 @@ public sealed class AudioEngine : IDisposable
     /// <summary>Microphones, for installing the mic module on one of them.</summary>
     public static IReadOnlyList<AudioDevice> GetCaptureDevices() => GetDevices(DataFlow.Capture);
 
+    /// <summary>
+    /// Name of a device that may be unplugged or disabled; null when Windows no longer knows it.
+    /// </summary>
+    public static string? FindDeviceName(string id)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDevice(id);
+            // NAudio answers "Unknown" when the name is missing.
+            return device.FriendlyName is { Length: > 0 } name && name != "Unknown" ? name : null;
+        }
+        catch (Exception ex) when (ex is COMException or ArgumentException or IOException)
+        {
+            return null;
+        }
+    }
+
     private static IReadOnlyList<AudioDevice> GetDevices(DataFlow flow)
     {
         using var enumerator = new MMDeviceEnumerator();

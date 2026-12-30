@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Win32;
@@ -86,6 +88,9 @@ internal sealed class MicInstaller(Action<string> log)
         using var backupKey = state.CreateSubKey($@"Endpoints\{guid}");
         var backup = new EndpointBackup(backupKey);
         backupKey.SetValue("DeviceId", deviceId);
+        // Kept for the app: Windows may forget the microphone (another USB port gives it a new id).
+        var name = DeviceName(endpointPath);
+        backupKey.SetValue("Name", name);
 
         // Make the endpoint writable first: creating FxProperties needs it.
         RegistryAccess.OpenWritable(endpointPath, sddl => backup.SaveSecurity("", sddl)).Dispose();
@@ -111,7 +116,7 @@ internal sealed class MicInstaller(Action<string> log)
         }
 
         AudioService.Restart(log);
-        log($"Installazione completata su {deviceId} ({slot}).");
+        log($"Installazione completata su {name} {deviceId} ({slot}).");
     }
 
     /// <summary>
@@ -134,7 +139,8 @@ internal sealed class MicInstaller(Action<string> log)
         log($"Modulo microfono aggiornato: {dll}");
     }
 
-    public void Uninstall(string? deviceId)
+    /// <summary>Removes the module from the given microphones, connected or not; null for all.</summary>
+    public void Uninstall(IReadOnlyList<string>? deviceIds)
     {
         using var state = Registry.LocalMachine.OpenSubKey(StateKeyPath, writable: true);
         using var endpoints = state?.OpenSubKey("Endpoints", writable: true);
@@ -144,13 +150,27 @@ internal sealed class MicInstaller(Action<string> log)
             return;
         }
 
-        var guids = deviceId is null ? endpoints.GetSubKeyNames() : [EndpointGuid(deviceId)];
+        var guids = deviceIds is null ? endpoints.GetSubKeyNames() : deviceIds.Select(EndpointGuid).ToArray();
+        // One microphone that cannot be restored must not keep the module on the others.
+        var failures = new List<string>();
         foreach (var guid in guids)
-            RestoreEndpoint(endpoints, guid);
+        {
+            try
+            {
+                RestoreEndpoint(endpoints, guid);
+            }
+            catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException
+                                           or InvalidOperationException or Win32Exception)
+            {
+                failures.Add($"{guid}: {ex.Message}");
+            }
+        }
 
         if (endpoints.SubKeyCount > 0)
         {
             AudioService.Restart(log);
+            if (failures.Count > 0)
+                throw new InvalidOperationException("Modulo non rimosso da " + string.Join("; ", failures));
             return;
         }
 
@@ -184,7 +204,7 @@ internal sealed class MicInstaller(Action<string> log)
         foreach (var guid in endpoints.GetSubKeyNames())
         {
             using var endpoint = endpoints.OpenSubKey(guid);
-            yield return $"{endpoint?.GetValue("DeviceId")} ({endpoint?.GetValue("Slot")})";
+            yield return $"{endpoint?.GetValue("Name")} {endpoint?.GetValue("DeviceId")} ({endpoint?.GetValue("Slot")})".TrimStart();
         }
     }
 
@@ -272,8 +292,24 @@ internal sealed class MicInstaller(Action<string> log)
         log($"Dichiarate le modalità predefinita, comunicazioni e parlato per {slot} ({modes}).");
     }
 
+    /// <summary>"Microfono (Arctis 7)", put together from the parts Windows keeps in the registry.</summary>
+    private static string DeviceName(string endpointPath)
+    {
+        using var properties = Registry.LocalMachine.OpenSubKey($@"{endpointPath}\{PropertiesStore}");
+        var description = properties?.GetValue("{a45c254e-df1c-4efd-8020-67d146a850e0},2") as string;
+        var adapter = properties?.GetValue("{b3f8fa53-0004-438e-9003-51a46e139bfc},6") as string;
+        return (description, adapter) switch
+        {
+            ({ Length: > 0 }, { Length: > 0 }) => $"{description} ({adapter})",
+            ({ Length: > 0 }, _) => description,
+            (_, { Length: > 0 }) => adapter,
+            _ => "Microfono",
+        };
+    }
+
     private void RestoreEndpoint(RegistryKey endpoints, string guid)
     {
+        var name = "Microfono";
         using (var backupKey = endpoints.OpenSubKey(guid, writable: true))
         {
             if (backupKey is null)
@@ -284,19 +320,22 @@ internal sealed class MicInstaller(Action<string> log)
 
             var backup = new EndpointBackup(backupKey);
             var endpointPath = $@"{CaptureRoot}\{guid}";
+            name = backupKey.GetValue("Name") as string ?? DeviceName(endpointPath);
             foreach (var store in new[] { FxStore, PropertiesStore })
             {
-                using var key = Registry.LocalMachine.OpenSubKey($@"{endpointPath}\{store}", writable: true);
+                using var key = OpenIfPresent($@"{endpointPath}\{store}", sddl => backup.SaveSecurity(store, sddl));
                 if (key is not null)
                     backup.Restore(store, key);
             }
 
-            using (var endpoint = Registry.LocalMachine.OpenSubKey(endpointPath, writable: true))
+            using (var endpoint = OpenIfPresent(endpointPath, sddl => backup.SaveSecurity("", sddl)))
             {
                 foreach (var created in backup.CreatedKeys)
                 {
-                    using var child = endpoint?.OpenSubKey(created);
-                    if (child is { ValueCount: 0, SubKeyCount: 0 })
+                    bool empty;
+                    using (var child = endpoint?.OpenSubKey(created))
+                        empty = child is { ValueCount: 0, SubKeyCount: 0 };
+                    if (empty)
                         endpoint!.DeleteSubKey(created, throwOnMissingSubKey: false);
                 }
             }
@@ -306,7 +345,19 @@ internal sealed class MicInstaller(Action<string> log)
         }
 
         endpoints.DeleteSubKeyTree(guid);
-        log($"Microfono {guid} ripristinato.");
+        log($"Ripristinato: {name} {guid}.");
+    }
+
+    // Null when Windows no longer has the key: the microphone is gone and there is nothing to put back.
+    // Protected again since the install (a driver update makes the keys anew) is dealt with as when installing.
+    private static RegistryKey? OpenIfPresent(string path, Action<string> saveOriginal)
+    {
+        using (var probe = Registry.LocalMachine.OpenSubKey(path))
+        {
+            if (probe is null)
+                return null;
+        }
+        return RegistryAccess.OpenWritable(path, saveOriginal);
     }
 
     private RegistryKey OpenOrCreateChild(string endpointPath, string child, EndpointBackup backup)

@@ -4,6 +4,8 @@
 #include <mmreg.h>
 #include <ks.h>
 #include <ksmedia.h>
+#include <propidl.h>
+#include <propsys.h>
 #include <cstdio>
 
 #include "Log.h"
@@ -40,6 +42,26 @@ namespace sbk
             swprintf_s(text, size, L"%.0f Hz %u can. %s%u", f.fFramesPerSecond, f.dwSamplesPerFrame,
                        f.guidFormatType == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT ? L"float" : L"pcm",
                        f.dwValidBitsPerSample);
+        }
+
+        // The microphone's properties, as in functiondiscoverykeys_devpkey.h and mmdeviceapi.h.
+        constexpr GUID DeviceProperties = { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } };
+        constexpr PROPERTYKEY FriendlyNameKey = { DeviceProperties, 14 };   // "Microfono (Arctis 7)"
+        constexpr PROPERTYKEY DescriptionKey = { DeviceProperties, 2 };     // "Microfono"
+        constexpr PROPERTYKEY EndpointGuidKey =                             // "{guid}", as in micsetup.log
+            { { 0x1da5d803, 0xd492, 0x4edd, { 0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e } }, 4 };
+
+        template <size_t Size>
+        bool ReadText(IPropertyStore* store, const PROPERTYKEY& key, wchar_t (&text)[Size])
+        {
+            PROPVARIANT value;
+            PropVariantInit(&value);
+            const bool found = SUCCEEDED(store->GetValue(key, &value)) && value.vt == VT_LPWSTR &&
+                               value.pwszVal && value.pwszVal[0];
+            if (found)
+                wcsncpy_s(text, value.pwszVal, _TRUNCATE);
+            PropVariantClear(&value);
+            return found;
         }
 
         bool IsFloatFormat(IAudioMediaType* type, UNCOMPRESSEDAUDIOFORMAT& format)
@@ -155,6 +177,19 @@ namespace sbk
         return S_OK;
     }
 
+    // With several microphones carrying the module, tells in the log which one each instance is for.
+    void SbkMicFx::ReadDevice(IPropertyStore* endpoint)
+    {
+        if (!endpoint)
+            return;
+        wchar_t name[120], id[48];
+        if (!ReadText(endpoint, FriendlyNameKey, name) && !ReadText(endpoint, DescriptionKey, name))
+            wcscpy_s(name, L"microfono senza nome");
+        if (!ReadText(endpoint, EndpointGuidKey, id))
+            wcscpy_s(id, L"{id sconosciuto}");
+        _snwprintf_s(m_device, _TRUNCATE, L"%s %s", name, id);
+    }
+
     STDMETHODIMP SbkMicFx::Initialize(UINT32 cbDataSize, BYTE* pbyData)
     {
         // Windows 8.1+ positions pass APOInitSystemEffects2: the processing mode, and whether this
@@ -164,7 +199,10 @@ namespace sbk
             const auto* init = reinterpret_cast<const APOInitSystemEffects2*>(pbyData);
             m_discovery = init->InitializeForDiscoveryOnly != FALSE;
             if (!m_discovery)
-                Log(L"Initialize: modalità %s", ModeName(init->AudioProcessingMode));
+            {
+                ReadDevice(init->pAPOEndpointProperties);
+                Log(L"Initialize: %s, modalità %s", m_device, ModeName(init->AudioProcessingMode));
+            }
             return S_OK;
         }
         Log(L"Initialize, %u byte di dati", cbDataSize);
@@ -263,8 +301,8 @@ namespace sbk
         m_voice.Prepare(m_sampleRate, m_channels);
         m_locked = true;
 
-        Log(L"LockForProcess: %u Hz, %u canali, max %u frame, memoria condivisa %s",
-            m_sampleRate, m_channels, ppInputConnections[0]->u32MaxFrameCount,
+        Log(L"LockForProcess: %s, %u Hz, %u canali, max %u frame, memoria condivisa %s",
+            m_device, m_sampleRate, m_channels, ppInputConnections[0]->u32MaxFrameCount,
             shared ? L"aperta" : L"NON disponibile");
         return S_OK;
     }
@@ -275,7 +313,7 @@ namespace sbk
             return APOERR_ALREADY_UNLOCKED;
         m_reader.Close();
         m_locked = false;
-        Log(L"UnlockForProcess");
+        Log(L"UnlockForProcess: %s", m_device);
         return S_OK;
     }
 

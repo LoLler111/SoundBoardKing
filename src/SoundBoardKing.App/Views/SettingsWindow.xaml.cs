@@ -39,6 +39,15 @@ public partial class SettingsWindow : Window
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }
 
+    private async void RemoveDisconnectedMics_Click(object sender, RoutedEventArgs e)
+    {
+        var names = string.Join("\n", _model.DisconnectedMics.Select(d => "• " + d.Name));
+        if (Ask($"Togliere il modulo da questi microfoni non collegati?\n\n{names}\n\n" +
+                "Se ne ricolleghi uno, per usarlo con i suoni dovrai installarlo di nuovo. " +
+                "L'audio di Windows si interrompe per un attimo."))
+            await _model.RemoveDisconnectedMicsAsync();
+    }
+
     private void BrowseSoundsFolder_Click(object sender, RoutedEventArgs e)
     {
         var current = SoundFolder.Resolve(_model.SoundsFolder, _model.AppFolder);

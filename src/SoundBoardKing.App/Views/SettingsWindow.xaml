@@ -87,6 +87,9 @@
                     <ComboBox ItemsSource="{Binding MicSlots}" SelectedItem="{Binding SelectedMicSlot}" DisplayMemberPath="Label"
                               ToolTip="Punto della catena audio in cui si inserisce il modulo. Cambialo solo se con quello consigliato il suono non arriva." />
                 </DockPanel>
+                <Button Content="Rimuovi dai microfoni non collegati…" Click="RemoveDisconnectedMics_Click" HorizontalAlignment="Right" Margin="0,8,0,0"
+                        Visibility="{Binding HasDisconnectedMics, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Toglie il modulo dai microfoni scollegati, disattivati o che non esistono più. Quelli collegati non cambiano." />
                 <TextBox Text="{Binding MicLog, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,8,0,0"
                          MinHeight="44" MaxHeight="140" VerticalScrollBarVisibility="Auto" FontSize="12"
                          Foreground="{StaticResource TextDimBrush}" />

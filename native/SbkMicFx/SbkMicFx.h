@@ -93,6 +93,7 @@ namespace sbk
 
         HRESULT CheckFormat(IAudioMediaType* opposite, IAudioMediaType* requested, IAudioMediaType** supported);
         void Trace(const wchar_t* call);
+        void ReadDevice(IPropertyStore* endpoint);
         HRESULT LogCheck(const wchar_t* side, IAudioMediaType* opposite, IAudioMediaType* requested,
                          IAudioMediaType** supported);
 
@@ -101,6 +102,7 @@ namespace sbk
         std::atomic<ULONG> m_refs{ 1 };
         bool m_locked = false;
         bool m_discovery = false;  // created only to be listed, never processes audio
+        wchar_t m_device[180] = L"microfono sconosciuto";  // name and id, for the log
         UINT32 m_channels = 0;
         UINT32 m_sampleRate = 0;
         MicReader m_reader;

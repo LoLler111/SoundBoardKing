@@ -11,10 +11,14 @@
 #include <mmreg.h>
 #include <ks.h>
 #include <ksmedia.h>
+#include <propidl.h>
+#include <propsys.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -111,12 +115,67 @@ namespace
         CloseHandle(file);
     }
 
-    void CheckLogLimit()
+    // The properties of a microphone, as audiodg hands them to Initialize.
+    class FakeProperties final : public IPropertyStore
+    {
+    public:
+        STDMETHODIMP QueryInterface(REFIID, void** ppv) override { *ppv = nullptr; return E_NOINTERFACE; }
+        STDMETHODIMP_(ULONG) AddRef() override { return 2; }
+        STDMETHODIMP_(ULONG) Release() override { return 1; }
+        STDMETHODIMP GetCount(DWORD* count) override { *count = 0; return S_OK; }
+        STDMETHODIMP GetAt(DWORD, PROPERTYKEY*) override { return E_NOTIMPL; }
+        STDMETHODIMP SetValue(REFPROPERTYKEY, REFPROPVARIANT) override { return E_NOTIMPL; }
+        STDMETHODIMP Commit() override { return S_OK; }
+        STDMETHODIMP GetValue(REFPROPERTYKEY key, PROPVARIANT* value) override
+        {
+            PropVariantInit(value);
+            const wchar_t* text = key.pid == 14 && key.fmtid.Data1 == 0xa45c254e ? L"Microfono (Prova)"
+                                : key.pid == 4 && key.fmtid.Data1 == 0x1da5d803  ? L"{11111111-2222-3333-4444-555555555555}"
+                                                                                 : nullptr;
+            if (!text)
+                return S_OK;
+            const size_t bytes = (wcslen(text) + 1) * sizeof(wchar_t);
+            value->pwszVal = static_cast<PWSTR>(CoTaskMemAlloc(bytes));
+            if (!value->pwszVal)
+                return E_OUTOFMEMORY;
+            CopyMemory(value->pwszVal, text, bytes);
+            value->vt = VT_LPWSTR;
+            return S_OK;
+        }
+    };
+
+    std::wstring LogFolder()
     {
         wchar_t folder[MAX_PATH];
         ExpandEnvironmentStringsW(SBK_TEST_LOG_FOLDER, folder, MAX_PATH);
         CreateDirectoryW(folder, nullptr);
-        const std::wstring log = std::wstring(folder) + L"\\micfx.log", old = std::wstring(folder) + L"\\micfx.old.log";
+        return folder;
+    }
+
+    void CheckLogNamesTheMicrophone()
+    {
+        const std::wstring log = LogFolder() + L"\\micfx.log";
+        auto logged = [&](IPropertyStore* properties) {
+            DeleteFileW(log.c_str());
+            auto* fx = new SbkMicFx();
+            APOInitSystemEffects2 init{};
+            init.APOInit.cbSize = sizeof(init);
+            init.pAPOEndpointProperties = properties;
+            fx->Initialize(sizeof(init), reinterpret_cast<BYTE*>(&init));
+            fx->Inner()->Release();
+            std::ifstream file(log, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(file), {});
+        };
+        FakeProperties properties;
+        Check(logged(&properties).find("Initialize: Microfono (Prova) {11111111-2222-3333-4444-555555555555}, ") != std::string::npos,
+              "log: nome e id del microfono");
+        Check(logged(nullptr).find("Initialize: microfono sconosciuto, ") != std::string::npos,
+              "log: senza proprieta' del microfono");
+    }
+
+    void CheckLogLimit()
+    {
+        const std::wstring log = LogFolder() + L"\\micfx.log", old = LogFolder() + L"\\micfx.old.log";
         const auto limit = static_cast<long long>(MaxLogBytes);
         DeleteFileW(old.c_str());
 
@@ -144,6 +203,7 @@ int wmain(int argc, wchar_t** argv)
     constexpr UINT32 Frames = Rate / 100; // 10 ms periods, like the audio engine
 
     CheckLogLimit();
+    CheckLogNamesTheMicrophone();
 
     // Aggregation, as audiodg creates APOs: interfaces must delegate to the outer object.
     {

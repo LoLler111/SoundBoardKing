@@ -7,9 +7,11 @@ using SoundBoardKing.Core.Storage;
 
 namespace SoundBoardKing.App.ViewModels;
 
-public sealed record MicDeviceItem(string Id, string Name, string? InstalledSlot)
+public sealed record MicDeviceItem(string Id, string Name, string? InstalledSlot, bool IsConnected = true)
 {
-    public string Display => InstalledSlot is null ? Name : $"{Name}  —  installato ({InstalledSlot.ToUpperInvariant()})";
+    public string Display =>
+        InstalledSlot is null ? Name
+        : $"{Name}  —  {(IsConnected ? "" : "non collegato, ")}installato ({InstalledSlot.ToUpperInvariant()})";
 }
 
 public sealed record MicSlotOption(string Value, string Label);
@@ -36,6 +38,7 @@ public sealed partial class SettingsDialogModel : ObservableObject
     private MicSlotOption selectedMicSlot = null!;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisconnectedMics), nameof(HasDisconnectedMics))]
     private IReadOnlyList<MicDeviceItem> micDevices = [];
 
     [ObservableProperty]
@@ -85,7 +88,12 @@ public sealed partial class SettingsDialogModel : ObservableObject
 
     public bool IsMicSetupAvailable => MicModuleService.IsSetupAvailable;
 
-    private bool CanInstallMic() => SelectedMicDevice is not null && IsMicSetupAvailable;
+    /// <summary>Unplugged, disabled or gone microphones that still carry the module.</summary>
+    public IReadOnlyList<MicDeviceItem> DisconnectedMics => MicDevices.Where(d => !d.IsConnected).ToList();
+
+    public bool HasDisconnectedMics => IsMicSetupAvailable && MicDevices.Any(d => !d.IsConnected);
+
+    private bool CanInstallMic() => SelectedMicDevice is { IsConnected: true } && IsMicSetupAvailable;
 
     private bool CanUninstallMic() => SelectedMicDevice?.InstalledSlot is not null && IsMicSetupAvailable;
 
@@ -104,9 +112,18 @@ public sealed partial class SettingsDialogModel : ObservableObject
     {
         var device = SelectedMicDevice!;
         MicLog = $"Rimozione da \"{device.Name}\"… conferma la richiesta di amministratore.";
-        var result = await MicModuleService.UninstallAsync(device.Id);
+        var result = await MicModuleService.UninstallAsync([device.Id]);
         MicLog = (result.Success ? "Fatto. " : "Non riuscito. ") + result.Message;
         RefreshMicDevices(device.Id);
+    }
+
+    public async Task RemoveDisconnectedMicsAsync()
+    {
+        var selected = SelectedMicDevice?.Id;
+        MicLog = "Rimozione dai microfoni non collegati… conferma la richiesta di amministratore.";
+        var result = await MicModuleService.UninstallAsync(DisconnectedMics.Select(d => d.Id));
+        MicLog = (result.Success ? "Fatto. " : "Non riuscito. ") + result.Message;
+        RefreshMicDevices(selected);
     }
 
     // ---- Version and updates ----------------------------------------------------------------
@@ -247,9 +264,16 @@ public sealed partial class SettingsDialogModel : ObservableObject
             capture = [];
         }
 
-        MicDevices = capture
-            .Select(d => new MicDeviceItem(d.Id, d.Name, installed.GetValueOrDefault(d.Id)))
-            .ToList();
+        var connected = capture.Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        MicDevices =
+        [
+            .. capture.Select(d => new MicDeviceItem(d.Id, d.Name,
+                installed.FirstOrDefault(i => string.Equals(i.DeviceId, d.Id, StringComparison.OrdinalIgnoreCase))?.Slot)),
+            // The others can still be removed: a microphone moved to another USB port leaves its old id behind.
+            .. installed.Where(i => !connected.Contains(i.DeviceId)).Select(i => new MicDeviceItem(i.DeviceId,
+                AudioEngine.FindDeviceName(i.DeviceId) ?? i.Name ?? $"Microfono sconosciuto {ShortId(i.DeviceId)}",
+                i.Slot, IsConnected: false)),
+        ];
         SelectedMicDevice = MicDevices.FirstOrDefault(d => d.Id == selectId)
             ?? MicDevices.FirstOrDefault(d => d.InstalledSlot is not null)
             ?? MicDevices.FirstOrDefault();
@@ -259,4 +283,8 @@ public sealed partial class SettingsDialogModel : ObservableObject
         else if (!IsMicSetupAvailable)
             MicLog = "Il modulo microfono non è incluso in questa build (manca SbkMicFx.dll: esegui build-native.ps1).";
     }
+
+    // "{0.0.1.00000000}.{104412bf-d6b8-…}" -> "104412bf", enough to find it in the logs.
+    private static string ShortId(string deviceId) =>
+        deviceId[(deviceId.LastIndexOf('.') + 1)..].Trim('{', '}').Split('-')[0];
 }

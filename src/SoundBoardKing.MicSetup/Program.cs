@@ -2,7 +2,7 @@
 //
 //   SoundBoardKing.MicSetup install --device <id> [--slot auto|lfx|gfx|sfx|mfx|efx] [--dll <path>] [--result <file>]
 //   SoundBoardKing.MicSetup refresh [--dll <path>] [--result <file>]   (new SbkMicFx.dll after an app update)
-//   SoundBoardKing.MicSetup uninstall (--device <id> | --all) [--result <file>]
+//   SoundBoardKing.MicSetup uninstall (--device <id>[;<id>...] | --all) [--result <file>]
 //   SoundBoardKing.MicSetup status
 //
 // <id> is the endpoint id, e.g. {0.0.1.00000000}.{a1b2...}. --result receives "OK" or
@@ -46,14 +46,14 @@ try
             installer.Refresh(options.GetValueOrDefault("dll") ?? Path.Combine(AppContext.BaseDirectory, "SbkMicFx.dll"));
             break;
         case "uninstall":
-            installer.Uninstall(options.ContainsKey("all") ? null : Required(options, "device"));
+            installer.Uninstall(options.ContainsKey("all") ? null : Required(options, "device").Split(';', StringSplitOptions.RemoveEmptyEntries));
             break;
         case "status":
             var devices = installer.InstalledDevices().ToList();
             Log(devices.Count == 0 ? "Non installato." : "Installato su: " + string.Join(", ", devices));
             break;
         default:
-            Log("Uso: install --device <id> [--slot efx|sfx|mfx] | refresh | uninstall (--device <id> | --all) | status");
+            Log("Uso: install --device <id> [--slot efx|sfx|mfx] | refresh | uninstall (--device <id>[;<id>...] | --all) | status");
             break;
     }
     exitCode = 0;
