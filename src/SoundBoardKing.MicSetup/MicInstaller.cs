@@ -115,6 +115,7 @@ internal sealed class MicInstaller(Action<string> log)
             log("Miglioramenti audio attivati sul microfono.");
         }
 
+        ForgetGoneDevices();
         AudioService.Restart(log);
         log($"Installazione completata su {name} {deviceId} ({slot}).");
     }
@@ -131,12 +132,40 @@ internal sealed class MicInstaller(Action<string> log)
             return;
         }
 
+        ForgetGoneDevices();
+        if (!InstalledDevices().Any())
+        {
+            log("Nessuno dei microfoni con il modulo esiste più: il modulo viene tolto.");
+            Uninstall(null);
+            return;
+        }
+
         var dll = CopyDll(sourceDll);
         ComRegistration.Register(dll);
         using (var state = Registry.LocalMachine.CreateSubKey(StateKeyPath))
             state.SetValue("InstallPath", dll);
         AudioService.Restart(log);
         log($"Modulo microfono aggiornato: {dll}");
+    }
+
+    // Drops the microphones Windows deleted from its registry (another USB port or a new driver gives a new
+    // id): nothing is left to put back on them. Those only unplugged or disabled keep their key there, and
+    // the module, as they may come back.
+    private void ForgetGoneDevices()
+    {
+        using var capture = Registry.LocalMachine.OpenSubKey(CaptureRoot);
+        using var endpoints = Registry.LocalMachine.OpenSubKey($@"{StateKeyPath}\Endpoints", writable: true);
+        if (capture is null || endpoints is null)
+            return;
+        var known = capture.GetSubKeyNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var guid in endpoints.GetSubKeyNames().Where(guid => !known.Contains(guid)))
+        {
+            string name;
+            using (var endpoint = endpoints.OpenSubKey(guid))
+                name = endpoint?.GetValue("Name") as string ?? "Microfono";
+            endpoints.DeleteSubKeyTree(guid);
+            log($"Tolto dall'elenco: {name} {guid}, Windows non lo conosce più.");
+        }
     }
 
     /// <summary>Removes the module from the given microphones, connected or not; null for all.</summary>
