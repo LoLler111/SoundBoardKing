@@ -1,0 +1,32 @@
+// Version details of the DLL. ProductVersion holds the fingerprint of the sources computed by
+// build-native.ps1: the app compares it with the installed copy to tell whether the module really
+// changed, because a newer compiler alone already gives different bytes.
+#include <windows.h>
+
+#define SBK_TEXT2(value) #value
+#define SBK_TEXT(value) SBK_TEXT2(value)
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "SoundBoardKing Mic FX"
+            VALUE "FileVersion", "1.0"
+            VALUE "OriginalFilename", "SbkMicFx.dll"
+            VALUE "ProductName", "SoundBoardKing"
+#ifdef SBK_SOURCE_HASH
+            VALUE "ProductVersion", SBK_TEXT(SBK_SOURCE_HASH)
+#endif
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END

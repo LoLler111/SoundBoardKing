@@ -55,6 +55,10 @@
       <ModuleDefinitionFile>SbkMicFx.def</ModuleDefinitionFile>
       <AdditionalDependencies>ole32.lib;advapi32.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <!-- Passed by build-native.ps1, see SbkMicFx.rc. -->
+    <ResourceCompile Condition="'$(SbkSourceHash)'!=''">
+      <PreprocessorDefinitions>SBK_SOURCE_HASH=$(SbkSourceHash);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
   </ItemDefinitionGroup>
   <!-- Static CRT: audiodg.exe must not depend on a Visual C++ redistributable being installed. -->
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
@@ -70,8 +74,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <!-- Reproducible: the same sources give the same bytes, so after an app update the app asks to
-           reinstall the module (administrator, audio restart) only when the module really changed. -->
+      <!-- Reproducible: the same sources and the same compiler give the same bytes. -->
       <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -97,6 +100,9 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="SbkMicFx.def" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="SbkMicFx.rc" />
   </ItemGroup>
 
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

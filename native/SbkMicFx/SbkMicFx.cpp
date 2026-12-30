@@ -90,13 +90,7 @@ namespace sbk
 
         if (!found)
         {
-            // Shows which interfaces the audio engine looks for that this APO does not have.
-            if (!m_owner->m_discovery)
-            {
-                wchar_t iid[40];
-                StringFromGUID2(riid, iid, _countof(iid));
-                Log(L"QueryInterface non supportata: %s", iid);
-            }
+            // Not logged: the engine asks each instance for dozens of optional interfaces.
             *ppv = nullptr;
             return E_NOINTERFACE;
         }
@@ -227,13 +221,14 @@ namespace sbk
                                IAudioMediaType** supported)
     {
         const HRESULT hr = CheckFormat(opposite, requested, supported);
-        if (!m_discovery)
+        // An accepted format is the normal case, and LockForProcess logs the one finally used.
+        if (!m_discovery && hr != S_OK)
         {
             wchar_t asked[64], other[64];
             Describe(requested, asked, _countof(asked));
             Describe(opposite, other, _countof(other));
             Log(L"Formato %s: %s (altro lato %s) -> %s", side, asked, other,
-                hr == S_OK ? L"accettato" : hr == S_FALSE ? L"proposto l'altro" : L"RIFIUTATO");
+                hr == S_FALSE ? L"proposto l'altro" : L"RIFIUTATO");
         }
         return hr;
     }

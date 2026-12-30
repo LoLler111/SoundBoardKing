@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
+using SoundBoardKing.Audio.MicFx;
 
 namespace SoundBoardKing.App.Services;
 
@@ -45,8 +46,8 @@ public static class MicModuleService
     public static Task<MicSetupResult> RefreshAsync() => RunAsync("refresh");
 
     /// <summary>
-    /// True when the module is installed on some microphone but from a different SbkMicFx.dll than
-    /// the one next to the app: the app was updated and the copy audiodg.exe loads is the old one.
+    /// True when the module is installed on some microphone but from different sources than the
+    /// SbkMicFx.dll next to the app: the app was updated and the copy audiodg.exe loads is the old one.
     /// </summary>
     public static bool NeedsRefresh()
     {
@@ -57,8 +58,7 @@ public static class MicModuleService
             using var state = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\SoundBoardKing\MicFx");
             if (state?.GetValue("InstallPath") is not string installed || !File.Exists(installed))
                 return true;
-            var bundled = Path.Combine(AppContext.BaseDirectory, "SbkMicFx.dll");
-            return !File.ReadAllBytes(installed).AsSpan().SequenceEqual(File.ReadAllBytes(bundled));
+            return !MicModuleVersion.IsSame(installed, Path.Combine(AppContext.BaseDirectory, "SbkMicFx.dll"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

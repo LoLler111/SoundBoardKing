@@ -4,6 +4,7 @@
 //
 // Exit code 0 = pass. Usage: MicFxHarness.exe [seconds-to-wait-for-producer]
 
+#include "../SbkMicFx/Log.h"
 #include "../SbkMicFx/SbkMicFx.h"
 #include "../SbkMicFx/VoiceFx.h"
 
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 using namespace sbk;
@@ -87,6 +89,51 @@ namespace
         if (!condition)
             ++g_failures;
     }
+
+    // Size of a file, or -1 when it does not exist.
+    long long FileSize(const std::wstring& path)
+    {
+        WIN32_FILE_ATTRIBUTE_DATA info{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info))
+            return -1;
+        return (static_cast<long long>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    }
+
+    void MakeFile(const std::wstring& path, unsigned long long size)
+    {
+        HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            return;
+        LARGE_INTEGER end;
+        end.QuadPart = static_cast<LONGLONG>(size);
+        SetFilePointerEx(file, end, nullptr, FILE_BEGIN);
+        SetEndOfFile(file);
+        CloseHandle(file);
+    }
+
+    void CheckLogLimit()
+    {
+        wchar_t folder[MAX_PATH];
+        ExpandEnvironmentStringsW(SBK_TEST_LOG_FOLDER, folder, MAX_PATH);
+        CreateDirectoryW(folder, nullptr);
+        const std::wstring log = std::wstring(folder) + L"\\micfx.log", old = std::wstring(folder) + L"\\micfx.old.log";
+        const auto limit = static_cast<long long>(MaxLogBytes);
+        DeleteFileW(old.c_str());
+
+        MakeFile(log, MaxLogBytes - 1);
+        Log(L"prova");
+        Check(FileSize(log) > limit && FileSize(old) == -1, "log: sotto il limite continua nello stesso file");
+        const long long full = FileSize(log);
+        Log(L"prova");
+        Check(FileSize(log) > 0 && FileSize(log) < 200 && FileSize(old) == full, "log: pieno, diventa il precedente");
+        MakeFile(log, MaxLogBytes);
+        Log(L"prova");
+        Check(FileSize(log) < 200 && FileSize(old) == limit, "log: il precedente viene sostituito");
+        MakeFile(log, MaxLogBytes * 50);
+        Log(L"prova");
+        Check(FileSize(log) > 0 && FileSize(log) < 200 && FileSize(old) == limit,
+              "log: quello enorme delle versioni vecchie viene eliminato");
+    }
 }
 
 int wmain(int argc, wchar_t** argv)
@@ -95,6 +142,8 @@ int wmain(int argc, wchar_t** argv)
     constexpr UINT32 Rate = 48000;
     constexpr UINT32 Channels = 2;
     constexpr UINT32 Frames = Rate / 100; // 10 ms periods, like the audio engine
+
+    CheckLogLimit();
 
     // Aggregation, as audiodg creates APOs: interfaces must delegate to the outer object.
     {
