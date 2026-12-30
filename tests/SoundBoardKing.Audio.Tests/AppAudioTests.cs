@@ -198,11 +198,25 @@ public class AppAudioTests(ITestOutputHelper output)
     private readonly FakeMic _mic = new();
     private readonly List<FakeCapture> _captures = [];
 
-    private AudioEngine Engine() => new(_mic, (id, buffer, failed) =>
+    private AudioEngine Engine()
     {
-        _captures.Add(new FakeCapture(id, buffer, failed));
-        return _captures[^1];
-    });
+        // The engine raises its events through the context it is made in, and xUnit's runs them on another
+        // thread: without one they come at once, so a test does not race with them.
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            return new AudioEngine(_mic, (id, buffer, failed) =>
+            {
+                _captures.Add(new FakeCapture(id, buffer, failed));
+                return _captures[^1];
+            });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
 
     private float HearApp(float value, int steps = 12)
     {
